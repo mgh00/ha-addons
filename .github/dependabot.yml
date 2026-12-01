@@ -1,0 +1,12 @@
+version: 2
+updates:
+  # Opens a PR when upstream Advanced SSH publishes a new image tag.
+  # Merging it triggers a build and release.
+  - package-ecosystem: docker
+    directory: /claude-terminal
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

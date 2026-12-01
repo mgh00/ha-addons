@@ -1,0 +1,80 @@
+name: Build Claude Terminal
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "claude-terminal/Dockerfile"
+      - ".github/workflows/build.yaml"
+  # Monthly rebuild to pick up Alpine/Chromium security patches between
+  # upstream releases. Each release restarts the add-on if auto-update is on.
+  schedule:
+    - cron: "0 17 1 * *" # 03:00 AEST on the 1st
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: write
+
+concurrency:
+  group: build-claude-terminal
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/amd64-claude-terminal
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Work out version
+        id: v
+        run: |
+          base=$(sed -nE 's#^FROM [^:]+:([0-9][0-9.]*)$#\1#p' claude-terminal/Dockerfile)
+          [ -n "$base" ] || { echo "Could not read base version from Dockerfile"; exit 1; }
+          echo "version=${base}-${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build (fresh, no cache, so packages are current)
+        run: |
+          docker build --pull --no-cache \
+            --build-arg BUILD_VERSION=${{ steps.v.outputs.version }} \
+            -t "$IMAGE:${{ steps.v.outputs.version }}" \
+            -t "$IMAGE:latest" \
+            claude-terminal
+
+      - name: Smoke test
+        run: |
+          docker run --rm --entrypoint /bin/sh "$IMAGE:${{ steps.v.outputs.version }}" -c '
+            set -e
+            chromium --version
+            chromedriver --version
+            gh --version | head -1
+            rg --version | head -1
+            tmux -V
+            command -v Xvfb
+            ha --help >/dev/null
+            command -v ttyd'
+
+      - name: Push image
+        run: |
+          docker push "$IMAGE:${{ steps.v.outputs.version }}"
+          docker push "$IMAGE:latest"
+
+      # Only after the image exists: bumping config.yaml is what makes
+      # Home Assistant offer the update.
+      - name: Release new add-on version
+        run: |
+          sed -i -E "s/^version: .*/version: ${{ steps.v.outputs.version }}/" claude-terminal/config.yaml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add claude-terminal/config.yaml
+          git commit -m "Release claude-terminal ${{ steps.v.outputs.version }}"
+          git push

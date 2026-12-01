@@ -1,0 +1,106 @@
+---
+# Based on hassio-addons/addon-ssh v24.2.1 (ssh/config.yaml). When the base
+# image moves to a new upstream release, diff upstream's config.yaml against
+# this file and carry over any permission/schema changes.
+name: Claude Terminal
+# Set by CI after each successful image build; do not edit by hand.
+version: 24.2.1-0
+slug: claude_terminal
+description: Advanced SSH & Web Terminal with Claude Code tooling preinstalled
+url: https://github.com/mgh00/ha-addons
+image: ghcr.io/mgh00/{arch}-claude-terminal
+startup: services
+ingress: true
+ingress_port: 0
+ingress_stream: true
+init: false
+panel_icon: mdi:robot
+panel_title: Claude
+homeassistant: 0.92.0b2
+arch:
+  - amd64
+ports:
+  22/tcp: null
+ports_description:
+  22/tcp: SSH server port (make empty to disable)
+hassio_api: true
+hassio_role: manager
+services:
+  - mysql:want
+  - mqtt:want
+homeassistant_api: true
+host_network: true
+uart: true
+usb: true
+gpio: true
+audio: true
+apparmor: false
+host_dbus: true
+docker_api: true
+privileged:
+  - NET_ADMIN
+  - NET_RAW
+  - SYS_ADMIN
+  - SYS_RAWIO
+  - SYS_TIME
+  - SYS_NICE
+devices:
+  - /dev/mem
+map:
+  - addons:rw
+  - all_addon_configs:rw
+  - backup:rw
+  - homeassistant_config:rw
+  - media:rw
+  - share:rw
+  - ssl:rw
+backup_exclude:
+  - "*/.vscode-server/**"
+  - "*/.ssh/environment"
+journald: true
+options:
+  ssh:
+    username: hassio
+    password: ""
+    authorized_keys: []
+    sftp: false
+    compatibility_mode: false
+    allow_agent_forwarding: false
+    allow_remote_port_forwarding: false
+    allow_tcp_forwarding: false
+  zsh: true
+  share_sessions: true
+  # Packages are baked into the image; leave empty so startup installs nothing.
+  packages: []
+  # Claude Code and its config live in /data so they survive image updates.
+  init_commands:
+    - mkdir -p /data/claude /data/local
+    - ln -sfn /data/local /root/.local
+    - "[ -x /root/.local/bin/claude ] || (curl -fsSL https://claude.ai/install.sh | bash)"
+    - "[ -f /homeassistant/CLAUDE.md ] && ln -sfn /homeassistant/CLAUDE.md /data/claude/CLAUDE.md"
+    - >-
+      grep -q CLAUDE_CONFIG_DIR /root/.zshrc || printf '%s\n'
+      'export CLAUDE_CONFIG_DIR=/data/claude' 'export USE_BUILTIN_RIPGREP=0'
+      'export PATH="$HOME/.local/bin:$PATH"' '[ "$PWD" = "$HOME" ] && cd /homeassistant'
+      >> /root/.zshrc
+    - "echo Claude Code: $(/root/.local/bin/claude --version 2>&1)"
+    - mkdir -p /data/gh /root/.config && ln -sfn /data/gh /root/.config/gh
+    - "[ -x /data/claude-rc.sh ] && /data/claude-rc.sh || true"
+schema:
+  log_level: list(trace|debug|info|notice|warning|error|fatal)?
+  ssh:
+    username: str
+    password: password
+    authorized_keys:
+      - str
+    sftp: bool
+    compatibility_mode: bool
+    allow_agent_forwarding: bool
+    allow_remote_port_forwarding: bool
+    allow_tcp_forwarding: bool
+  zsh: bool
+  share_sessions: bool
+  packages:
+    - str
+  init_commands:
+    - str
