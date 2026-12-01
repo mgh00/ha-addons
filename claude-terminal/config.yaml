@@ -4,7 +4,7 @@
 # this file and carry over any permission/schema changes.
 name: Claude Terminal
 # Set by CI after each successful image build; do not edit by hand.
-version: 24.2.1-0
+version: 24.2.1-1
 slug: claude_terminal
 description: Advanced SSH & Web Terminal with Claude Code tooling preinstalled
 url: https://github.com/mgh00/ha-addons
